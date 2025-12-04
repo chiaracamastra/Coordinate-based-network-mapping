@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# ------------------------------------------------------------
+# compute_common_voxels.sh
+# Author: Chiara Camastra
+#
+# Description:
+#   This script identifies voxels that are common across a set
+#   of thresholded functional T-maps. Each T-map is thresholded,
+#   binarized, summed voxel-wise, and the final intersection mask
+#   is obtained by thresholding at the total number of maps.
+#
+# Requirements:
+#   - FSL installed and accessible in PATH
+#   - Files named *_desc-T_funcmap.nii in the working directory
+# ------------------------------------------------------------
+
+set -e
+
+echo "Thresholding and binarizing T-maps..."
+
+# Step 1: Threshold + binarization
+for file in *_desc-T_funcmap.nii; do
+    out="${file%}_bin.nii.gz"
+    echo "Processing: $file → $out"
+    fslmaths "$file" -thr 7 -bin "$out"
+done
+
+echo "Initializing cumulative sum map..."
+
+# Step 2: Initialize sum_map with first file
+first_bin=$(ls *_desc-T_funcmap.nii_bin.nii.gz | head -n 1)
+fslmaths "$first_bin" -add 0 sum_map.nii.gz
+
+echo "Accumulating voxel-wise values..."
+
+# Step 3: Sum all binary maps
+for map in $(ls *_desc-T_funcmap.nii_bin.nii.gz | tail -n +2); do
+    fslmaths sum_map.nii.gz -add "$map" sum_map.nii.gz
+done
+
+echo "Computing common voxels..."
+
+# Step 4: Count maps and threshold at N (intersection)
+N=$(ls *_desc-T_funcmap.nii_bin.nii.gz | wc -l)
+echo "Detected $N maps. Thresholding sum_map at $N."
+
+fslmaths sum_map.nii.gz -thr $N -bin common_voxels.nii.gz
+
+echo "✓ Done!"
+echo "Generated: common_voxels.nii.gz"
